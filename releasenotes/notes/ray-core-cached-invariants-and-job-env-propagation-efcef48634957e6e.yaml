@@ -1,0 +1,18 @@
+---
+features:
+  - |
+    ray: Added opt-in propagation of operator-supplied environment
+    variables from the dashboard process into Ray job ``runtime_env.env_vars``
+    via the ``DD_JOB_ENV_<NAME>`` prefix. Operators name variables
+    ``DD_JOB_ENV_TRACE_ENABLED``, ``DD_JOB_ENV_AGENT_HOST``, etc. on the
+    dashboard, and Ray workers receive them as ``DD_TRACE_ENABLED``,
+    ``DD_AGENT_HOST``, etc. Secrets like ``DD_API_KEY`` that are NOT
+    prefixed remain private to the dashboard and are never written into
+    Ray job specs.
+other:
+  - |
+    ray: Cache host name and Ray runtime invariants (gcs_address,
+    namespace, version, etc.) at first access. Per-call lookups
+    (``socket.gethostname()``, ``ray.get_runtime_context().get_*()``)
+    are amortized across the process lifetime, reducing overhead for
+    high-frequency Ray task and actor-method instrumentation.

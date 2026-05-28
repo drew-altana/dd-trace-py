@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 import json
+import os
 from typing import Any
 
 import ray
@@ -25,6 +26,7 @@ from ddtrace.internal.utils.formats import asbool
 
 from .constants import DEFAULT_JOB_NAME
 from .constants import RAY_JOB_NAME
+from .constants import RAY_SUBMISSION_ID
 from .core.utils import get_dd_job_name_from_entrypoint
 from .core.utils import redact_paths
 
@@ -77,6 +79,8 @@ def _parse_ignored_actors(value: Any) -> dict[str, frozenset[str]]:
 config._add(
     "ray",
     dict(
+        _default_service="ray",
+        service=env.get("DD_RAY_SERVICE"),
         use_entrypoint_as_service_name=asbool(env.get("DD_TRACE_RAY_USE_ENTRYPOINT_AS_SERVICE_NAME", default=False)),
         redact_entrypoint_paths=asbool(env.get("DD_TRACE_RAY_REDACT_ENTRYPOINT_PATHS", default=True)),
         trace_core_api=_get_config("DD_TRACE_RAY_CORE_API", default=False, modifier=asbool),
@@ -93,6 +97,22 @@ def _supported_versions() -> dict[str, str]:
 
 def get_version() -> str:
     return str(getattr(ray, "__version__", ""))
+
+
+_DD_JOB_ENV_PREFIX = "DD_JOB_ENV_"
+
+
+def _propagate_dd_job_env(env_vars: dict[str, str], source_env) -> None:
+    """Map DD_JOB_ENV_<NAME> -> DD_<NAME> into env_vars (opt-in, setdefault).
+
+    AIDEV-NOTE: Replaces the previous broad DD_* propagation that leaked secrets
+    (DD_API_KEY etc.) into runtime_env.env_vars visible via the dashboard job API.
+    Operators must rename dashboard-side vars from DD_X to DD_JOB_ENV_X to opt in.
+    """
+    for _k, _v in source_env.items():
+        if _k.startswith(_DD_JOB_ENV_PREFIX) and _v is not None:
+            target = "DD_" + _k[len(_DD_JOB_ENV_PREFIX) :]
+            env_vars.setdefault(target, _v)
 
 
 def traced_submit_job(wrapped, instance, args, kwargs):
@@ -138,6 +158,10 @@ def traced_submit_job(wrapped, instance, args, kwargs):
     # This prevents inferred services (for example "ray.dashboard") from being
     # attached as _dd.base_service on worker spans.
     env_vars.setdefault("DD_SERVICE", job_name)
+    # Ray doesn't propagate submission_id / job_name as env vars; workers need them for span tags.
+    env_vars.setdefault(RAY_SUBMISSION_ID, submission_id)
+    env_vars.setdefault(RAY_JOB_NAME, job_name)
+    _propagate_dd_job_env(env_vars, os.environ)
 
     with core.context_with_event(
         RayJobEvent(
