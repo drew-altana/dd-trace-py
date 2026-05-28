@@ -1,6 +1,5 @@
 from collections.abc import Mapping
 import json
-import os
 from typing import Any
 
 import ray
@@ -161,7 +160,7 @@ def traced_submit_job(wrapped, instance, args, kwargs):
     # Ray doesn't propagate submission_id / job_name as env vars; workers need them for span tags.
     env_vars.setdefault(RAY_SUBMISSION_ID, submission_id)
     env_vars.setdefault(RAY_JOB_NAME, job_name)
-    _propagate_dd_job_env(env_vars, os.environ)
+    _propagate_dd_job_env(env_vars, env)
 
     with core.context_with_event(
         RayJobEvent(
