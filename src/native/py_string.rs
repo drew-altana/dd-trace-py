@@ -169,6 +169,25 @@ impl From<pyo3::Bound<'_, PyNone>> for PyBackedString {
     }
 }
 
+// Required by libdd-trace-utils::span::SpanText. Acquires the GIL to allocate a
+// PyString that owns the data; the &str view into it stays valid for the lifetime
+// of the PyString held in `storage`.
+impl From<String> for PyBackedString {
+    fn from(value: String) -> Self {
+        Python::attach(|py| {
+            let py_string = PyString::new(py, &value);
+            let s = py_string
+                .to_str()
+                .expect("PyString::new produces valid UTF-8");
+            let data = NonNull::from(s);
+            Self {
+                storage: Some(py_string.unbind().into_any()),
+                data,
+            }
+        })
+    }
+}
+
 impl std::ops::Deref for PyBackedString {
     type Target = str;
 
