@@ -37,7 +37,9 @@ endif()
 
 function(dd_wrapper_add_test name)
     add_executable(${name} ${ARGN})
-    target_include_directories(${name} PRIVATE ../include)
+    # Include ../include for the stack headers and Python3_INCLUDE_DIRS because some of those headers (e.g.
+    # stack_renderer.hpp -> sample.hpp -> python_headers.hpp) pull in <Python.h>.
+    target_include_directories(${name} PRIVATE ../include ${Python3_INCLUDE_DIRS})
     # this has to refer to the stack extension name to properly link against
     target_link_libraries(${name} PRIVATE gmock gtest_main ${EXTENSION_NAME})
 
@@ -78,3 +80,4 @@ endfunction()
 
 # Add the tests
 dd_wrapper_add_test(test_thread_span_links test_thread_span_links.cpp)
+dd_wrapper_add_test(test_sample_pool_leak test_sample_pool_leak.cpp)
